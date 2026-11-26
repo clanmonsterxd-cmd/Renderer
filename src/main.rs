@@ -109,7 +109,7 @@ impl Framebuffer {
 
 impl Vec2D<i32> {
 
-    fn get_euclid_distance(&self, other: Self) -> f32 {
+    fn _get_euclid_distance(&self, other: Self) -> f32 {
         let dx = other.x_koordinate - self.x_koordinate;
         let dy = other.y_koordinate - self.y_koordinate;
 
@@ -209,7 +209,7 @@ impl Interpolateable for Vec2D<i32> {
 impl Rastorize for Framebuffer {
     type Output = ();
 
-    fn line_rastorize_gradient(&mut self, start: Vec2D<i32>, end: Vec2D<i32>) {
+    fn line_rastorize_gradient(&mut self, mut start: Vec2D<i32>, mut end: Vec2D<i32>) {
         start.verify_boundarys().unwrap();
         end.verify_boundarys().unwrap();
 
@@ -225,31 +225,53 @@ impl Rastorize for Framebuffer {
         let steep = (end.y_koordinate - start.y_koordinate).abs()
                 > (end.x_koordinate - start.x_koordinate).abs();
 
-        start = start.swap();
-        end = end.swap();
-
-        // ganze Punkte tauschen, Farben wandern mit
-        if a.x_koordinate > b.x_koordinate {
-            (a, b) = (b, a);
+        if steep {
+            start = start.swap();
+            end = end.swap();
         }
 
-        let dx = b.x_koordinate - a.x_koordinate;
-        let dy = b.y_koordinate - a.y_koordinate;
-        let m =  dy as f32 / dx as f32;
+        let mut dx = end.x_koordinate - start.x_koordinate;
+        let mut dy = end.y_koordinate - start.y_koordinate;
 
-        for x in a.x_koordinate..=b.x_koordinate {
-            let y = (m * (x - a.x_koordinate) as f32 + a.y_koordinate as f32).round() as i32;
+        let x_step = if dx < 0 {-1} else {1};
+        let y_step = if dy < 0 {-1} else {1};
 
-            let mut p = Vec2D { 
-                x_koordinate: x, 
-                y_koordinate: y, 
-                color: [255; 3] 
-            }.gradient_color(a, b);   // gleiches System wie a und b
+        dx = dx.abs();
+        dy = dy.abs();
 
-            if steep {
-                p = p.swap();            // erst jetzt zurück
+        let de = dx * 2;
+        let d = dy * 2;
+        let mut error = -dx;
+
+        let mut x = start.x_koordinate;
+        let mut y = start.y_koordinate;
+
+        while x != (end.x_koordinate + x_step) {
+            if !steep {
+                let point = Vec2D { 
+                    x_koordinate: x,
+                    y_koordinate: y,
+                    color: [255; 3],
+                }.gradient_color(start, end);
+
+                self.set_pixel_point(point);
+            } else {
+                let point = Vec2D { 
+                    x_koordinate: y,
+                    y_koordinate: x,
+                    color: [255; 3],
+                }.gradient_color(start, end);
+
+                self.set_pixel_point(point);
             }
-            self.set_pixel_point(p);
+
+            x += x_step;
+            error += d;
+
+            if error >= 0 {
+                y += y_step;
+                error -= de;
+            }
         }
     }
 
