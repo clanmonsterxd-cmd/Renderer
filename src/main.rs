@@ -247,23 +247,17 @@ impl Rastorize for Framebuffer {
         let mut y = start.y_koordinate;
 
         while x != (end.x_koordinate + x_step) {
-            if !steep {
-                let point = Vec2D { 
+            let mut point = Vec2D { 
                     x_koordinate: x,
                     y_koordinate: y,
                     color: [255; 3],
                 }.gradient_color(start, end);
-
-                self.set_pixel_point(point);
-            } else {
-                let point = Vec2D { 
-                    x_koordinate: y,
-                    y_koordinate: x,
-                    color: [255; 3],
-                }.gradient_color(start, end);
-
-                self.set_pixel_point(point);
+            
+            if steep {
+                point = point.swap();
             }
+
+            self.set_pixel_point(point);
 
             x += x_step;
             error += d;
