@@ -1,3 +1,4 @@
+use core::fmt;
 use std::{fs::File, io::{BufWriter, Write}, ops::Sub};
 
 const WINDOW_WIDTH: usize = 64; 
@@ -120,13 +121,13 @@ impl Vec2D<i32> {
         (self.y_koordinate as usize * WINDOW_WIDTH + self.x_koordinate as usize) * 3
     }
 
-    fn verify_boundarys(&self) -> Result<bool, &'static str>{
+    fn verify_boundarys(&self) -> Result<bool, String>{
         if self.x_koordinate >= WINDOW_WIDTH as i32|| self.x_koordinate < 0 {
-            return Err("Index X out of bounds.");
+            return Err(format!("Index X out of bounds for {self}."));
         }
 
         if self.y_koordinate >= WINDOW_HEIGHT as i32 || self.y_koordinate < 0 {
-            return Err("Index Y out of bounds.");
+            return Err(format!("Index Y out of bounds for {self}."));
         }
 
         Ok(true)
@@ -186,6 +187,18 @@ impl<T> Sub for Vec2D<T> where T: Sub<Output = T>, {
         }
     }
     
+}
+
+impl<T: fmt::Display> fmt::Display for Vec2D<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "(x: {}, y: {}) → color: red = {}, green: {}, blue: {}", 
+        self.x_koordinate, 
+        self.y_koordinate, 
+            self.color[0], 
+            self.color[1], 
+            self.color[2]
+        )
+    }
 }
 
 impl<T> Swappable for Vec2D<T> {
