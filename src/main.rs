@@ -120,7 +120,7 @@ impl Vec2D<i32> {
         (self.y_koordinate as usize * WINDOW_WIDTH + self.x_koordinate as usize) * 3
     }
 
-    fn verify_boundarys(&self) -> Result<(), &'static str>{
+    fn verify_boundarys(&self) -> Result<bool, &'static str>{
         if self.x_koordinate >= WINDOW_WIDTH as i32|| self.x_koordinate < 0 {
             return Err("Index X out of bounds.");
         }
@@ -129,7 +129,7 @@ impl Vec2D<i32> {
             return Err("Index Y out of bounds.");
         }
 
-        Ok(())
+        Ok(true)
     }
 
     fn with_y_offset(self, dy: i32) -> Self {
@@ -142,6 +142,13 @@ impl Vec2D<i32> {
     fn with_x_offset(self, dx: i32) -> Self {
         Self {
             x_koordinate: self.x_koordinate + dx,
+            ..self
+        }
+    }
+
+    fn change_color_to(self, new_color: [u8; 3]) -> Self {
+        Self {
+            color: new_color,
             ..self
         }
     }
@@ -210,8 +217,6 @@ impl Rastorize for Framebuffer {
     type Output = ();
 
     fn line_rastorize_gradient(&mut self, mut start: Vec2D<i32>, mut end: Vec2D<i32>) {
-        start.verify_boundarys().unwrap();
-        end.verify_boundarys().unwrap();
 
         if start.x_koordinate == end.x_koordinate && start.y_koordinate == end.y_koordinate {
             self.set_pixel_point(Vec2D { 
@@ -257,14 +262,16 @@ impl Rastorize for Framebuffer {
                 point = point.swap();
             }
 
-            self.set_pixel_point(point);
-
             x += x_step;
             error += d;
 
             if error >= 0 {
                 y += y_step;
                 error -= de;
+            }
+
+            if let Ok(true) = point.verify_boundarys() {
+                self.set_pixel_point(point);
             }
         }
     }
@@ -353,10 +360,16 @@ fn main() {
     frame.line_rastorize_gradient(point4, point5);
 
     frame.polygone_border_rastorize(vec![
-        point3.with_x_offset(10).with_y_offset(10), 
-        point4.with_x_offset(10).with_y_offset(10), 
+        point2.with_x_offset(10).with_y_offset(10),
+        point3.with_x_offset(10).with_y_offset(10),
+        point4.with_x_offset(10).with_y_offset(10),
         point5.with_x_offset(10).with_y_offset(10)
     ]);
+
+    frame.line_rastorize_gradient(
+        point4.with_x_offset(-50).with_y_offset(-55).change_color_to([123, 123, 1]), 
+        point5.with_x_offset(200).with_y_offset(200).change_color_to([200, 0, 200])
+    );
 
     frame.save_to_bmp().unwrap();
 
