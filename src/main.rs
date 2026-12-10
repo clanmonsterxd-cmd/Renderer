@@ -419,17 +419,11 @@ impl Rastorize for Framebuffer {
                 point.x_koordinate = x;
                 point.y_koordinate = y;
 
-                let mut gamma = side(start, between, point);
-                let mut alpha = side(between, end, point);
-                let mut beta = side(end, start, point);
+                let gamma = side(start, between, point);
+                let alpha = side(between, end, point);
+                let beta = side(end, start, point);
 
-                if alpha < 0.0 && beta < 0.0 && gamma < 0.0 {
-                    beta = side(start, end, point);
-                    alpha = side(end, between, point);
-                    gamma = side(between, start, point);
-                }
-
-                if alpha >= 0.0 && beta >= 0.0 && gamma >= 0.0 {
+                if (alpha >= 0.0 && beta >= 0.0 && gamma >= 0.0) || (alpha <= 0.0 && beta <= 0.0 && gamma <= 0.0){
                     point.gradient_color_triangle(
                         start, 
                         between, 
@@ -482,6 +476,115 @@ fn side(a: Vec3D<i32>, b: Vec3D<i32>, point: Vec3D<i32>) -> f32 {
     return deg;
 }
 //==========================HELPER==========================
+
+fn christmas_tree() {
+    let mut frame = Framebuffer::new(250, 250);
+
+    let base1 = Vec3D{
+        x_koordinate: 100,
+        y_koordinate: 225,
+        z_koordinate: 0,
+        color: [57, 24, 9],
+    };
+
+    let base2 = Vec3D {
+        x_koordinate: 150,
+        y_koordinate: 225,
+        z_koordinate: 0,
+        color: [57, 24, 9],
+    };
+
+    frame.polygone_rastorize(vec![
+        base1,
+        base2,
+        base2.with_x_offset(-13).with_y_offset(-50),
+        base1.with_x_offset(13).with_y_offset(-50),
+    ], true);
+
+    let leaf1 = Vec3D {
+        x_koordinate: 25,
+        y_koordinate: 175,
+        z_koordinate: 0,
+        color: [0, 48, 0],
+    };
+
+    let leaf2 = Vec3D {
+        x_koordinate: 225,
+        y_koordinate: 175,
+        z_koordinate: 0,
+        color: [0, 48, 0],
+    };
+
+    let leaf3 = Vec3D {
+        x_koordinate: 125,
+        y_koordinate: 100,
+        z_koordinate: 0,
+        color: [0, 50, 0],
+    };
+
+    frame.polygone_rastorize(vec![
+        leaf1,
+        leaf2,
+        leaf3,
+    ], true);
+
+    let leaf4 = Vec3D {
+        x_koordinate: 50,
+        y_koordinate: 105,
+        z_koordinate: 0,
+        color: [0, 50, 0],
+    };
+
+    let leaf5 = Vec3D {
+        x_koordinate: 200,
+        y_koordinate: 105,
+        z_koordinate: 0,
+        color: [0, 50, 0],
+    };
+
+    let leaf6 = Vec3D {
+        x_koordinate: 125,
+        y_koordinate: 55,
+        z_koordinate: 0,
+        color: [0, 54, 0],
+    };
+
+    frame.polygone_rastorize(vec![
+        leaf4,
+        leaf5,
+        leaf6,
+    ], true);
+
+    let leaf7 = Vec3D {
+        x_koordinate: 75,
+        y_koordinate: 60,
+        z_koordinate: 0,
+        color: [0, 54, 0],
+    };
+
+    let leaf8 = Vec3D {
+        x_koordinate: 175,
+        y_koordinate: 60,
+        z_koordinate: 0,
+        color: [0, 54, 0],
+    };
+
+    let leaf9 = Vec3D {
+        x_koordinate: 125,
+        y_koordinate: 35,
+        z_koordinate: 0,
+        color: [0, 58, 0],
+    };
+
+    frame.polygone_rastorize(vec![
+        leaf7,
+        leaf8,
+        leaf9,
+    ], true);
+
+    frame.save_to_bmp("christmas_tree".to_string()).unwrap();
+}
+
 
 fn main() {
     let mut frame = Framebuffer::new(64, 64);
@@ -586,4 +689,6 @@ fn main() {
     );
 
     frame.save_to_bmp("output".to_string()).unwrap();
+
+    christmas_tree();
 }
