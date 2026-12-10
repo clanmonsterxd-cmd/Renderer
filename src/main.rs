@@ -54,9 +54,9 @@ impl Framebuffer {
     }
 
     fn set_pixel_point(&mut self, point: Vec3D<i32>) {
-        point.verify_boundarys(self.clone()).unwrap();
+        point.verify_boundarys(self).unwrap();
 
-        let pixel_location = point.get_pixel_location(self.clone());
+        let pixel_location = point.get_pixel_location(self);
 
         if point.z_koordinate >= self.z_buffer[pixel_location / 3] as i32 {
             self.z_buffer[pixel_location / 3] = point.z_koordinate as usize;
@@ -68,9 +68,9 @@ impl Framebuffer {
     }
 
     fn get_pixel_color(&self, point: Vec3D<i32>) -> [u8; 3] {
-        point.verify_boundarys(self.clone()).unwrap();
+        point.verify_boundarys(self).unwrap();
 
-        let pixel_location = point.get_pixel_location(self.clone());
+        let pixel_location = point.get_pixel_location(self);
 
         let mut rgb_value: [u8; 3] = [0; 3];
 
@@ -141,11 +141,11 @@ impl Vec3D<i32> {
         (dx as f32).hypot(dy as f32).hypot(dz as f32)
     }
 
-    fn get_pixel_location(&self, framebuffer: Framebuffer) -> usize {
+    fn get_pixel_location(&self, framebuffer: &Framebuffer) -> usize {
         (self.y_koordinate as usize * framebuffer.width + self.x_koordinate as usize) * 3
     }
 
-    fn verify_boundarys(&self, framebuffer: Framebuffer) -> Result<bool, String>{
+    fn verify_boundarys(&self, framebuffer: &Framebuffer) -> Result<bool, String>{
         if self.x_koordinate >= framebuffer.width as i32|| self.x_koordinate < 0 {
             return Err(format!("Index X out of bounds for {self}."));
         }
@@ -391,7 +391,7 @@ impl Rastorize for Framebuffer {
                 z_error -= de;
             }
 
-            if let Ok(true) = point.verify_boundarys(self.clone()) {
+            if let Ok(true) = point.verify_boundarys(self) {
                 self.set_pixel_point(point);
             }
         }
@@ -433,7 +433,7 @@ impl Rastorize for Framebuffer {
                         gamma
                     );
                         
-                    if let Ok(true) = point.verify_boundarys(self.clone()) {
+                    if let Ok(true) = point.verify_boundarys(self) {
                         self.set_pixel_point(point);
                     }
                 }
@@ -477,7 +477,7 @@ fn side(a: Vec3D<i32>, b: Vec3D<i32>, point: Vec3D<i32>) -> f32 {
 }
 //==========================HELPER==========================
 
-fn christmas_tree() {
+fn _christmas_tree() {
     let mut frame = Framebuffer::new(250, 250);
 
     let base1 = Vec3D{
@@ -585,6 +585,40 @@ fn christmas_tree() {
     frame.save_to_bmp("christmas_tree".to_string()).unwrap();
 }
 
+fn _triangle() {
+    let width = 1024;
+    let height = 512;
+    let mut frame = Framebuffer::new(width, height);
+
+    let corner1 = Vec3D {
+        x_koordinate: 0,
+        y_koordinate: height as i32,
+        z_koordinate: 0,
+        color: [0, 255, 0],
+    };
+
+    let corner2 = Vec3D {
+        x_koordinate: width as i32,
+        y_koordinate: height as i32,
+        z_koordinate: 0,
+        color: [255, 0, 0],
+    };
+
+    let corner3 = Vec3D {
+        x_koordinate: (width / 2) as i32,
+        y_koordinate: 0,
+        z_koordinate: 0,
+        color: [0, 0, 255],
+    };
+
+    frame.polygone_rastorize(vec![
+        corner1,
+        corner2,
+        corner3,
+    ], true);
+
+    frame.save_to_bmp("triangle".to_string()).unwrap();
+}
 
 fn main() {
     let mut frame = Framebuffer::new(64, 64);
@@ -688,7 +722,9 @@ fn main() {
         point5.with_x_offset(200).with_y_offset(200).change_color_to([200, 0, 200])
     );
 
-    frame.save_to_bmp("output".to_string()).unwrap();
+    frame.save_to_bmp("test_output".to_string()).unwrap();
 
-    christmas_tree();
+    _christmas_tree();
+
+    _triangle();
 }
