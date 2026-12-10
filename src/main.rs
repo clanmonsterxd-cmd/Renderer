@@ -1,5 +1,5 @@
 use core::fmt;
-use std::{fs::File, io::{BufWriter, Write}, ops::{Sub, Mul, Add}, vec};
+use std::{cmp::{max, min}, fs::File, io::{BufWriter, Write}, ops::{Add, Mul, Sub}, vec};
 
 trait Swappable {
     type Output;
@@ -18,7 +18,9 @@ trait Rastorize {
 
     fn line_rastorize_gradient(&mut self, start: Vec3D<i32>, end: Vec3D<i32>) -> Self::Output;
 
-    fn polygone_border_rastorize(&mut self, points: Vec<Vec3D<i32>>, line: bool) -> Self::Output;
+    fn triangle_rastorize(&mut self, start: Vec3D<i32>, between: Vec3D<i32>, end: Vec3D<i32>) -> Self::Output;
+
+    fn polygone_rastorize(&mut self, points: Vec<Vec3D<i32>>, full: bool) -> Self::Output;
 }
 
 #[derive(Clone)]
@@ -122,6 +124,15 @@ impl Framebuffer {
 
 impl Vec3D<i32> {
 
+    fn new() -> Self {
+        Self {
+            x_koordinate: 0,
+            y_koordinate: 0,
+            z_koordinate: 0,
+            color: [255; 3],
+        }
+    }
+
     fn _get_distance(&self, other: Self) -> f32 {
         let dx = other.x_koordinate - self.x_koordinate;
         let dy = other.y_koordinate - self.y_koordinate;
@@ -174,24 +185,48 @@ impl Vec3D<i32> {
         }
     }
 
-    fn gradient_color(self, start: Vec3D<i32>, end: Vec3D<i32>) -> Self {
+    fn gradient_color(&mut self, start: Vec3D<i32>, end: Vec3D<i32>) {
         let t = self.get_ratio(start, end).unwrap();
 
-        self.mix_color(start, end, t)
+        return self.mix_color(start, end, t)
     }
 
-    fn gradient_color_point(self, start: Vec3D<i32>, end: Vec3D<i32>) -> Self {
+    fn gradient_color_point(&mut self, start: Vec3D<i32>, end: Vec3D<i32>) {
         self.mix_color(start, end, 0.5)
     }
 
-    fn mix_color(mut self, start: Vec3D<i32>, end: Vec3D<i32>, t: f32) -> Self {
+    fn gradient_color_triangle(
+        &mut self, 
+        start: Vec3D<i32>, 
+        between: Vec3D<i32>, 
+        end: Vec3D<i32>, 
+        alpha: f32, 
+        beta: f32, 
+        gamma: f32
+    ) {
+        let area = side(between, end, start);
+
+        let ratio =  [
+            alpha / area,
+            beta / area,
+            gamma / area,
+        ];
+
+        self.color = Rgb(Rgb(start.color) * ratio[0] + Rgb(between.color) * ratio[1]) + Rgb(end.color) * ratio[2];
+        self.z_koordinate = (
+            start.z_koordinate as f32 * ratio[0] + 
+            between.z_koordinate as f32 * ratio[1] + 
+            end.z_koordinate as f32 * ratio[2]
+        ) as i32;
+    }
+
+    fn mix_color(&mut self, start: Vec3D<i32>, end: Vec3D<i32>, t: f32) {
         let start_color = Rgb(start.color);
         let end_color = Rgb(end.color);
 
         self.color = (start_color) * (1.0 - t) + (end_color) * t;
-
-        self
     }
+
 }
 
 impl<T: fmt::Display> fmt::Display for Vec3D<T> {
@@ -228,12 +263,11 @@ impl Add for Rgb {
     type Output = [u8; 3];
 
     fn add(self, rhs: Self) -> Self::Output {
-        let array: [u8; 3] = [
+        let array = [
             self.0[0] + rhs.0[0],
             self.0[1] + rhs.0[1],
             self.0[2] + rhs.0[2],
         ];
-
         array
     }
 }
@@ -281,12 +315,15 @@ impl Rastorize for Framebuffer {
     fn line_rastorize_gradient(&mut self, mut start: Vec3D<i32>, mut end: Vec3D<i32>) {
 
         if start.x_koordinate == end.x_koordinate && start.y_koordinate == end.y_koordinate {
-            self.set_pixel_point(Vec3D { 
+            let mut point = Vec3D { 
                 x_koordinate: start.x_koordinate, 
                 y_koordinate: start.y_koordinate, 
                 z_koordinate: start.z_koordinate,
                 color: [255; 3], 
-            }.gradient_color_point(start, end));
+            };
+            point.gradient_color_point(start, end);
+
+            self.set_pixel_point(point);
             return;
         }
 
@@ -329,7 +366,7 @@ impl Rastorize for Framebuffer {
                 };
             
             if !start.color.eq(&end.color) {
-                point = point.gradient_color(start, end);
+                point.gradient_color(start, end);
             } 
             else {
                 point.color = start.color;
@@ -360,28 +397,91 @@ impl Rastorize for Framebuffer {
         }
     }
 
-    fn polygone_border_rastorize(&mut self, points: Vec<Vec3D<i32>>, full: bool) {
-        if !full {
-            if points.len() < 2 {
-                if let Some(point) = points.first() {
-                    self.set_pixel_point(*point);
+    fn triangle_rastorize(&mut self, start: Vec3D<i32>, between: Vec3D<i32>, end: Vec3D<i32>) -> Self::Output {
+        let mut point = Vec3D::new();
+
+        let minimum: [i32; 2];
+        let maximum: [i32; 2];
+
+        minimum = [
+            min(min(start.x_koordinate, between.x_koordinate), end.x_koordinate),
+            min(min(start.y_koordinate, between.y_koordinate), end.y_koordinate)
+            ];
+
+        maximum = [
+            max(max(start.x_koordinate, between.x_koordinate), end.x_koordinate),
+            max(max(start.y_koordinate, between.y_koordinate), end.y_koordinate)
+            ];
+
+        for x in minimum[0]..maximum[0] {
+            for y in minimum[1]..maximum[1] {
+
+                point.x_koordinate = x;
+                point.y_koordinate = y;
+
+                let mut gamma = side(start, between, point);
+                let mut alpha = side(between, end, point);
+                let mut beta = side(end, start, point);
+
+                if alpha < 0.0 && beta < 0.0 && gamma < 0.0 {
+                    beta = side(start, end, point);
+                    alpha = side(end, between, point);
+                    gamma = side(between, start, point);
+                }
+
+                if alpha >= 0.0 && beta >= 0.0 && gamma >= 0.0 {
+                    point.gradient_color_triangle(
+                        start, 
+                        between, 
+                        end, 
+                        alpha, 
+                        beta, 
+                        gamma
+                    );
+                        
+                    if let Ok(true) = point.verify_boundarys(self.clone()) {
+                        self.set_pixel_point(point);
                     }
-                return;
+                }
             }
-
-            // for i in 0..points.len() {
-            //     let next = (i + 1) % points.len();
-            //     self.line_rastorize_gradient(points[i], points[next]);
-            // }
-
-            for i in 0..points.len() - 1 {
-                self.line_rastorize_gradient(points[i], points[i + 1]);
-            }
-            self.line_rastorize_gradient(points[points.len() - 1], points[0]);
         }
-        
+    }
+
+    fn polygone_rastorize(&mut self, points: Vec<Vec3D<i32>>, mut full: bool) {
+        if points.len() < 2 {
+            if let Some(point) = points.first() {
+                self.set_pixel_point(*point);
+            }
+            return;
+        }
+
+        if points.len() == 2 {full = false};
+
+        if !full {
+            for i in 0..points.len() {
+                let next = (i + 1) % points.len();
+                self.line_rastorize_gradient(points[i], points[next]);
+            }
+
+            return;
+        }
+
+        for i in 0..points.len() - 2 {
+            self.triangle_rastorize(points[0], points[i + 1], points[i + 2])
+        }
     }
 }
+
+//==========================HELPER==========================
+fn side(a: Vec3D<i32>, b: Vec3D<i32>, point: Vec3D<i32>) -> f32 {
+    let deg = (
+        (a.x_koordinate - point.x_koordinate) * (b.y_koordinate - point.y_koordinate) - 
+        (a.y_koordinate - point.y_koordinate) * (b.x_koordinate - point.x_koordinate)
+    ) as f32;
+
+    return deg;
+}
+//==========================HELPER==========================
 
 fn main() {
     let mut frame = Framebuffer::new(64, 64);
@@ -473,12 +573,12 @@ fn main() {
         point7.with_x_offset(-10).change_color_to([255, 0, 120])
     );
 
-    frame.polygone_border_rastorize(vec![
-        point2.with_x_offset(10).with_y_offset(10),
-        point3.with_x_offset(10).with_y_offset(10),
+    frame.polygone_rastorize(vec![
         point4.with_x_offset(10).with_y_offset(10).with_z_offset(5),
+        point3.with_x_offset(10).with_y_offset(10),
+        point2.with_x_offset(10).with_y_offset(10),
         point5.with_x_offset(10).with_y_offset(10)
-    ], false);
+    ], true);
 
     frame.line_rastorize_gradient(
         point4.with_x_offset(-50).with_y_offset(-55).change_color_to([123, 123, 1]), 
@@ -487,4 +587,3 @@ fn main() {
 
     frame.save_to_bmp("output".to_string()).unwrap();
 }
-
