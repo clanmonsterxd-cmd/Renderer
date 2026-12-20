@@ -1,6 +1,11 @@
 use core::fmt;
 use std::{cmp::{max, min}, fs::File, io::{BufWriter, Write}, ops::{Add, Mul, Sub}, vec};
 
+enum CirclePointType {
+    Center,
+    Edge(f32),
+}
+
 trait Swappable {
     type Output;
 
@@ -21,6 +26,8 @@ trait Rastorize {
     fn triangle_rastorize(&mut self, start: Vec3D<i32>, between: Vec3D<i32>, end: Vec3D<i32>) -> Self::Output;
 
     fn polygone_rastorize(&mut self, points: Vec<Vec3D<i32>>, full: bool) -> Self::Output;
+
+    fn circle_rastorize(&mut self, point: Vec3D<i32>, anchor: CirclePointType, radius: i32) -> Self::Output;
 }
 
 #[derive(Clone)]
@@ -133,12 +140,12 @@ impl Vec3D<i32> {
         }
     }
 
-    fn _get_distance(&self, other: Self) -> f32 {
+    fn get_distance_squared(&self, other: Self) -> i32 {
         let dx = other.x_koordinate - self.x_koordinate;
         let dy = other.y_koordinate - self.y_koordinate;
-        let dz = other.z_koordinate - self.z_koordinate;
+        //let dz = other.z_koordinate - self.z_koordinate;
 
-        (dx as f32).hypot(dy as f32).hypot(dz as f32)
+        dx.pow(2) + dy.pow(2)
     }
 
     fn get_pixel_location(&self, framebuffer: &Framebuffer) -> usize {
@@ -397,24 +404,21 @@ impl Rastorize for Framebuffer {
         }
     }
 
-    fn triangle_rastorize(&mut self, start: Vec3D<i32>, between: Vec3D<i32>, end: Vec3D<i32>) -> Self::Output {
+    fn triangle_rastorize(&mut self, start: Vec3D<i32>, between: Vec3D<i32>, end: Vec3D<i32>) {
         let mut point = Vec3D::new();
 
-        let minimum: [i32; 2];
-        let maximum: [i32; 2];
-
-        minimum = [
+        let minimum: [i32; 2] = [
             min(min(start.x_koordinate, between.x_koordinate), end.x_koordinate),
-            min(min(start.y_koordinate, between.y_koordinate), end.y_koordinate)
+            min(min(start.y_koordinate, between.y_koordinate), end.y_koordinate),
             ];
 
-        maximum = [
+        let maximum: [i32; 2] = [
             max(max(start.x_koordinate, between.x_koordinate), end.x_koordinate),
-            max(max(start.y_koordinate, between.y_koordinate), end.y_koordinate)
+            max(max(start.y_koordinate, between.y_koordinate), end.y_koordinate),
             ];
 
-        for x in minimum[0]..maximum[0] {
-            for y in minimum[1]..maximum[1] {
+        for x in minimum[0]..=maximum[0] {
+            for y in minimum[1]..=maximum[1] {
 
                 point.x_koordinate = x;
                 point.y_koordinate = y;
@@ -462,6 +466,50 @@ impl Rastorize for Framebuffer {
 
         for i in 0..points.len() - 2 {
             self.triangle_rastorize(points[0], points[i + 1], points[i + 2])
+        }
+    }
+
+    fn circle_rastorize(&mut self, start: Vec3D<i32>, anchor: CirclePointType, radius: i32) {
+        let mut point = Vec3D::new();
+        let middle: Vec3D<i32>;
+
+        middle = match anchor {
+            CirclePointType::Center => start,
+            CirclePointType::Edge(alpha)=> {
+                let alpha = alpha.to_radians();
+                let mid = Vec3D {
+                    x_koordinate: (start.x_koordinate as f32 - (radius as f32 * alpha.cos())) as i32, 
+                    y_koordinate: (start.y_koordinate as f32 - (radius as f32 * alpha.sin())) as i32, 
+                    z_koordinate: start.z_koordinate, 
+                    color: start.color, 
+                };
+                mid
+            }
+        };
+
+        let minimum:[i32; 2] = [
+            middle.x_koordinate - radius,
+            middle.y_koordinate - radius,
+            ];
+
+        let maximum: [i32; 2] = [
+            middle.x_koordinate + radius,
+            middle.y_koordinate + radius,
+            ];
+        
+        for x in minimum[0]..=maximum[0] {
+            for y in minimum[1]..=maximum[1] {
+                point.x_koordinate = x;
+                point.y_koordinate = y;
+
+                if point.get_distance_squared(middle) <= radius.pow(2) {
+                    point.color = middle.color;
+
+                    if let Ok(true) = point.verify_boundarys(self) {
+                        self.set_pixel_point(point);
+                    }
+                }
+            }
         }
     }
 }
@@ -721,6 +769,15 @@ fn main() {
         point4.with_x_offset(-50).with_y_offset(-55).change_color_to([123, 123, 1]), 
         point5.with_x_offset(200).with_y_offset(200).change_color_to([200, 0, 200])
     );
+
+    let point8 = Vec3D {
+        x_koordinate: 6,
+        y_koordinate: 25,
+        z_koordinate: 0,
+        color: [0, 125, 0],
+    };
+
+    frame.circle_rastorize(point8, CirclePointType::Center, 5);
 
     frame.save_to_bmp("test_output".to_string()).unwrap();
 
