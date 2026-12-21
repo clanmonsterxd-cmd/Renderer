@@ -1,6 +1,7 @@
 use core::fmt;
 use std::{cmp::{max, min}, fs::File, io::{BufWriter, Write}, ops::{Add, Mul, Sub}, vec};
 
+#[derive(PartialEq)]
 enum CirclePointType {
     Center,
     Edge(f32),
@@ -27,7 +28,7 @@ trait Rastorize {
 
     fn polygone_rastorize(&mut self, points: Vec<Vec3D<i32>>, full: bool) -> Self::Output;
 
-    fn circle_rastorize(&mut self, point: Vec3D<i32>, anchor: CirclePointType, radius: i32) -> Self::Output;
+    fn circle_rastorize(&mut self, point: Vec3D<i32>, anchor: CirclePointType, radius: i32, target_color: [u8; 3]) -> Self::Output;
 }
 
 #[derive(Clone)]
@@ -195,11 +196,11 @@ impl Vec3D<i32> {
     fn gradient_color(&mut self, start: Vec3D<i32>, end: Vec3D<i32>) {
         let t = self.get_ratio(start, end).unwrap();
 
-        return self.mix_color(start, end, t)
+        return self.mix_color(start.color, end.color, t)
     }
 
     fn gradient_color_point(&mut self, start: Vec3D<i32>, end: Vec3D<i32>) {
-        self.mix_color(start, end, 0.5)
+        self.mix_color(start.color, end.color, 0.5)
     }
 
     fn gradient_color_triangle(
@@ -227,9 +228,9 @@ impl Vec3D<i32> {
         ) as i32;
     }
 
-    fn mix_color(&mut self, start: Vec3D<i32>, end: Vec3D<i32>, t: f32) {
-        let start_color = Rgb(start.color);
-        let end_color = Rgb(end.color);
+    fn mix_color(&mut self, start: [u8; 3], end: [u8; 3], t: f32) {
+        let start_color = Rgb(start);
+        let end_color = Rgb(end);
 
         self.color = (start_color) * (1.0 - t) + (end_color) * t;
     }
@@ -469,9 +470,11 @@ impl Rastorize for Framebuffer {
         }
     }
 
-    fn circle_rastorize(&mut self, start: Vec3D<i32>, anchor: CirclePointType, radius: i32) {
+    fn circle_rastorize(&mut self, start: Vec3D<i32>, anchor: CirclePointType, radius: i32, target_color: [u8; 3]) {
         let mut point = Vec3D::new();
         let middle: Vec3D<i32>;
+        let gradient = start.color != target_color;
+        let edge = anchor != CirclePointType::Center;
 
         middle = match anchor {
             CirclePointType::Center => start,
@@ -479,9 +482,9 @@ impl Rastorize for Framebuffer {
                 let alpha = alpha.to_radians();
                 let mid = Vec3D {
                     x_koordinate: (start.x_koordinate as f32 - (radius as f32 * alpha.cos())) as i32, 
-                    y_koordinate: (start.y_koordinate as f32 - (radius as f32 * alpha.sin())) as i32, 
+                    y_koordinate: (start.y_koordinate as f32 + (radius as f32 * alpha.sin())) as i32, 
                     z_koordinate: start.z_koordinate, 
-                    color: start.color, 
+                    color: target_color,
                 };
                 mid
             }
@@ -502,8 +505,17 @@ impl Rastorize for Framebuffer {
                 point.x_koordinate = x;
                 point.y_koordinate = y;
 
-                if point.get_distance_squared(middle) <= radius.pow(2) {
-                    point.color = middle.color;
+                let distance = point.get_distance_squared(middle);
+
+                if distance <= radius.pow(2) {
+                    let t = (distance as f32).sqrt() / radius as f32;
+                    if gradient && edge {
+                        point.mix_color(target_color, start.color, t);
+                    } else if gradient && !edge {
+                        point.mix_color(middle.color, target_color, t);
+                    } else if !gradient {
+                        point.color = start.color;
+                    }
 
                     if let Ok(true) = point.verify_boundarys(self) {
                         self.set_pixel_point(point);
@@ -777,7 +789,9 @@ fn main() {
         color: [0, 125, 0],
     };
 
-    frame.circle_rastorize(point8, CirclePointType::Center, 5);
+    frame.circle_rastorize(point8, CirclePointType::Center, 5, [125, 0, 0]);
+
+    frame.circle_rastorize(point8.with_x_offset(14).with_y_offset(-25), CirclePointType::Edge(90.0), 5, [125, 0, 0]);
 
     frame.save_to_bmp("test_output".to_string()).unwrap();
 
