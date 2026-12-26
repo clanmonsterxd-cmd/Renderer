@@ -1,7 +1,7 @@
 use core::fmt;
 use std::{cmp::{max, min}, fs::File, io::{BufWriter, Write}, ops::{Add, Mul, Sub}, vec};
 
-use minifb::{Window, WindowOptions};
+use minifb::{Key::{B, Enter, G, Left, R, Right}, KeyRepeat::No, Window, WindowOptions};
 
 #[derive(PartialEq)]
 enum CirclePointType {
@@ -808,32 +808,114 @@ fn moving_pixel() {
 }
 
 fn fire() {
-    let mut frame = Framebuffer::new(128, 128);
+    let mut frame = Framebuffer::new(256, 70);
     let mut intensity_buffer = vec![0u8; frame.width * frame.height];
-    
+
+    let flame_height: u8 = 66;
+
+    let mut source = flame_height;
     let start = (frame.height - 1) * frame.width;
-    intensity_buffer[start..].fill(255);
+    intensity_buffer[start..].fill(source);
 
     let options = WindowOptions {
         scale: minifb::Scale::X4, 
         ..WindowOptions::default()
     };
 
-    let mut state: u32 = 12345;
+    let mut state: u32 = 17345;
 
     if let Ok(mut window) = Window::new("doom_fire", frame.width, frame.height, options) {
+        let mut blow_left = true;
+        let mut color = 0;
         window.set_target_fps(30);
         while window.is_open() {
+            if window.is_key_pressed(Enter, No) {
+                source = if source == 0 { flame_height } else { 0 };
+                intensity_buffer[start..].fill(source);
+            }
+
+            if window.is_key_pressed(Left, No) {blow_left = true}
+            if window.is_key_pressed(Right, No) {blow_left = false}
+
+            if window.is_key_pressed(R, No) {color = 0}
+            if window.is_key_pressed(G, No) {color = 1}
+            if window.is_key_pressed(B, No) {color = 2}
+
             for i in 0..start {
                 state = state.wrapping_mul(1664525).wrapping_add(1013904223);
-                let decay = ((state >> 24) % 9) as u8;
-                intensity_buffer[i] = intensity_buffer[i + frame.width].saturating_sub(decay);
+                let decay = (((state >> 24) % 2) + 1) as u8;
+                let x = i % frame.width;
+                let row_start = i - x;
+
+                let target_x = if blow_left {
+                    (x + frame.width - decay as usize) % frame.width
+                } else {
+                    (x + frame.width + decay as usize) % frame.width
+                };
+
+                let target = row_start + target_x;
+
+                intensity_buffer[target] = intensity_buffer[i + frame.width].saturating_sub(decay);
             }
 
             for (rgb, &intensity) in frame.grid.chunks_exact_mut(3).zip(&intensity_buffer) {
-                rgb.fill(intensity);
+                let color_index = (intensity as u16 * 36 / flame_height as u16) as u8;
+                let intensity_color = get_color(color_index, color);
+                for i in 0..3 {
+                    rgb[i] = intensity_color[i];
+                }
             }
             window.update_with_buffer(&frame.to_display_buffer(), frame.width, frame.height).unwrap();
+        }
+    }
+
+    fn get_color(intensity: u8, color: u8) -> [u8; 3] {
+        let rgb: [u8; 3] = match intensity {
+            0  => [0, 0, 0],
+            1  => [31, 7, 7],
+            2  => [47, 15, 7],
+            3  => [71, 15, 7],
+            4  => [87, 23, 7],
+            5  => [103, 31, 7],
+            6  => [119, 31, 7],
+            7  => [143, 39, 7],
+            8  => [159, 47, 7],
+            9  => [175, 63, 7],
+            10 => [191, 71, 7],
+            11 => [199, 71, 7],
+            12 => [223, 79, 7],
+            13 => [223, 87, 7],
+            14 => [223, 87, 7],
+            15 => [215, 95, 7],
+            16 => [215, 95, 7],
+            17 => [215, 103, 15],
+            18 => [207, 111, 15],
+            19 => [207, 119, 15],
+            20 => [207, 127, 15],
+            21 => [207, 135, 23],
+            22 => [199, 135, 23],
+            23 => [199, 143, 23],
+            24 => [199, 151, 31],
+            25 => [191, 159, 31],
+            26 => [191, 159, 31],
+            27 => [191, 167, 39],
+            28 => [191, 167, 39],
+            29 => [191, 175, 47],
+            30 => [183, 175, 47],
+            31 => [183, 183, 47],
+            32 => [183, 183, 55],
+            33 => [207, 207, 111],
+            34 => [223, 223, 159],
+            35 => [239, 239, 199],
+            36 => [255, 255, 255],
+            _  => [255, 255, 255],
+        };
+
+        match color {
+            0 => rgb,
+            1 => [rgb[1], rgb[0], rgb[2]],
+            2 => [rgb[2], rgb[1], rgb[0]],
+            _ => rgb,
         }
     }
 }
