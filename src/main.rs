@@ -1,5 +1,7 @@
 use core::fmt;
-use std::{cmp::{max, min}, f32::consts::PI, fs::File, io::{BufWriter, Write}, ops::{Add, Mul, Sub}, vec};
+use std::{cmp::{max, min}, fs::File, io::{BufWriter, Write}, ops::{Add, Mul, Sub}, vec};
+
+use minifb::{Window, WindowOptions};
 
 #[derive(PartialEq)]
 enum CirclePointType {
@@ -61,7 +63,12 @@ impl Framebuffer {
         }
     }
 
-    fn set_pixel_point(&mut self, point: Vec3D<i32>) {
+    fn clear(&mut self) {
+        self.grid.fill(0);
+        self.z_buffer.fill(0);
+    }
+
+    fn set_pixel(&mut self, point: Vec3D<i32>) {
         point.verify_boundarys(self).unwrap();
 
         let pixel_location = point.get_pixel_location(self);
@@ -71,6 +78,26 @@ impl Framebuffer {
 
             for i in 0..3 {
                 self.grid[pixel_location + i] = point.color[i];
+            }
+        }
+    }
+
+    fn set_big_pixel(&mut self, mut point: Vec3D<i32>, size: u32) {
+        if size == 0 {
+            return;
+        }
+        point.verify_boundarys(self).unwrap();
+
+        let minimum = [point.y_koordinate - size as i32, point.x_koordinate - size as i32];
+        let maximum = [point.y_koordinate + size as i32, point.x_koordinate + size as i32];
+
+        for y in minimum[0]..=maximum[0] {
+            for x in minimum[1]..=maximum[1] {
+                point.x_koordinate = x;
+                point.y_koordinate = y;
+                if let Ok(_in_bounds) = point.verify_boundarys(&self) {
+                    self.set_pixel(point);
+                }
             }
         }
     }
@@ -126,6 +153,19 @@ impl Framebuffer {
         }
 
         file.flush()
+    }
+
+    fn to_display_buffer(&self) -> Vec<u32> {
+        let mut display_grid: Vec<u32> = Vec::with_capacity(&self.width * &self.height);
+
+        for rgb in self.grid.chunks_exact(3) {
+            let rgb_new = ((rgb[0] as u32) << 16)
+                            | ((rgb[1] as u32) << 8)
+                            | (rgb[2] as u32);
+            display_grid.push(rgb_new);
+        }
+
+        display_grid
     }
 
 }
@@ -219,7 +259,7 @@ impl Vec3D<i32> {
             start.z_koordinate as f32 * ratio[0] + 
             between.z_koordinate as f32 * ratio[1] + 
             end.z_koordinate as f32 * ratio[2]
-        ) as i32;
+        ). round() as i32;
     }
 
     fn mix_color(&mut self, start: [u8; 3], end: [u8; 3], t: f32) {
@@ -337,7 +377,7 @@ impl Rastorize for Framebuffer {
 
             point.gradient_color(start, end, 0.5);
 
-            self.set_pixel_point(point);
+            self.set_pixel(point);
             return;
         }
 
@@ -374,7 +414,7 @@ impl Rastorize for Framebuffer {
                 };
             let ratio = point.get_ratio(start, end).unwrap();
 
-            point.z_koordinate = (start.z_koordinate as f32 + (end.z_koordinate - start.z_koordinate) as f32 * ratio) as i32;
+            point.z_koordinate = (start.z_koordinate as f32 + (end.z_koordinate - start.z_koordinate) as f32 * ratio).round() as i32;
             
             if !start.color.eq(&end.color) {
                 point.gradient_color(start, end, ratio);
@@ -396,7 +436,7 @@ impl Rastorize for Framebuffer {
             }
 
             if let Ok(true) = point.verify_boundarys(self) {
-                self.set_pixel_point(point);
+                self.set_pixel(point);
             }
         }
     }
@@ -442,7 +482,7 @@ impl Rastorize for Framebuffer {
                     );
                         
                     if let Ok(true) = point.verify_boundarys(self) {
-                        self.set_pixel_point(point);
+                        self.set_pixel(point);
                     }
                 }
             }
@@ -452,7 +492,7 @@ impl Rastorize for Framebuffer {
     fn polygone_rastorize(&mut self, points: Vec<Vec3D<i32>>, mut full: bool) {
         if points.len() < 2 {
             if let Some(point) = points.first() {
-                self.set_pixel_point(*point);
+                self.set_pixel(*point);
             }
             return;
         }
@@ -481,7 +521,7 @@ impl Rastorize for Framebuffer {
         let edge = anchor != CirclePointType::Center;
         let radius_squared = radius.pow(2);
 
-        if radius_squared as f32 * PI == 0.0 {
+        if radius == 0 {
             return;
         }
 
@@ -490,8 +530,8 @@ impl Rastorize for Framebuffer {
             CirclePointType::Edge(alpha)=> {
                 let alpha = alpha.to_radians();
                 let mid = Vec3D {
-                    x_koordinate: (start.x_koordinate as f32 - (radius as f32 * alpha.cos())) as i32, 
-                    y_koordinate: (start.y_koordinate as f32 + (radius as f32 * alpha.sin())) as i32, 
+                    x_koordinate: (start.x_koordinate as f32 - (radius as f32 * alpha.cos())).round() as i32, 
+                    y_koordinate: (start.y_koordinate as f32 + (radius as f32 * alpha.sin())).round() as i32, 
                     z_koordinate: start.z_koordinate, 
                     color: target_color,
                 };
@@ -528,12 +568,12 @@ impl Rastorize for Framebuffer {
                     }
 
                     if let Ok(true) = point.verify_boundarys(self) && full {
-                        self.set_pixel_point(point);
+                        self.set_pixel(point);
                     } else if let Ok(true) = point.verify_boundarys(self) && !full 
                         && distance_squared > (radius - 1).pow(2)
                         && distance_squared <= radius.pow(2)
                         {
-                            self.set_pixel_point(point);
+                            self.set_pixel(point);
                     }
                 }
             }
@@ -721,15 +761,59 @@ fn _triangle() {
     frame.save_to_bmp("triangle".to_string()).unwrap();
 }
 
+fn _display_buffer() {
+    let mut frame = Framebuffer::new(512, 512);
+
+    frame.polygone_rastorize(vec![
+        Vec3D {x_koordinate: 0, y_koordinate: 384, z_koordinate: 0, color: [255, 0, 0]},
+        Vec3D {x_koordinate: 512, y_koordinate: 384, z_koordinate: 0, color: [0, 0, 255]},
+        Vec3D {x_koordinate: 256, y_koordinate: 128, z_koordinate: 0, color: [0, 255, 0]},
+    ], true);
+
+    let display_buffer = frame.to_display_buffer();
+
+    if let Ok(mut window) = Window::new("new", frame.width, frame.height, WindowOptions::default()) {
+        while window.is_open() {
+            window.update_with_buffer(&display_buffer, frame.width, frame.height).unwrap();
+        }
+    }
+}
+
+fn _moving_pixel() {
+    let mut frame = Framebuffer::new(128, 128);
+
+    let mut start = Vec3D {
+        x_koordinate: 64,
+        y_koordinate: 127,
+        z_koordinate: 0,
+        color: [255, 180, 0],
+    };
+
+    if let Ok(mut window) = Window::new("new", frame.width, frame.height, WindowOptions::default()) {
+        window.set_target_fps(30);
+        while window.is_open() {
+            frame.set_big_pixel(start, 3);
+            window.update_with_buffer(&frame.to_display_buffer(), frame.width, frame.height).unwrap();
+
+            frame.clear();
+
+            start.y_koordinate -= 1;
+            if start.y_koordinate < 0 {
+                start.y_koordinate = 127;
+            }
+        }
+    }
+}
+
 fn main() {
     let mut frame = Framebuffer::new(64, 64);
 
     let red = Vec3D { x_koordinate: 20, y_koordinate: 20, z_koordinate: 0, color: [255, 0, 0] };
     let blue = Vec3D { x_koordinate: 40, y_koordinate: 40, z_koordinate: 0, color: [0, 0, 255] };
 
-    frame.set_pixel_point(red.with_y_offset(-2));
+    frame.set_pixel(red.with_y_offset(-2));
 
-    frame.set_pixel_point(blue.with_y_offset(-2));
+    frame.set_pixel(blue.with_y_offset(-2));
 
     println!("{:?}", frame.get_pixel_color(red.with_y_offset(-2)));
 
@@ -845,4 +929,6 @@ fn main() {
     _christmas_tree();
 
     _triangle();
+
+    _moving_pixel();
 }
