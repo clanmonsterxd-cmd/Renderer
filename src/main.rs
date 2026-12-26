@@ -168,6 +168,14 @@ impl Framebuffer {
         display_grid
     }
 
+    fn display(&mut self, name: String) {
+        if let Ok(mut window) = Window::new(&name, self.width, self.height, WindowOptions::default()) {
+            while window.is_open() {
+                window.update_with_buffer(&self.to_display_buffer(), self.width, self.height).unwrap();
+            }
+        }
+    }
+
 }
 
 impl Vec3D<i32> {
@@ -758,25 +766,7 @@ fn _triangle() {
         corner3,
     ], true);
 
-    frame.save_to_bmp("triangle".to_string()).unwrap();
-}
-
-fn _display_buffer() {
-    let mut frame = Framebuffer::new(512, 512);
-
-    frame.polygone_rastorize(vec![
-        Vec3D {x_koordinate: 0, y_koordinate: 384, z_koordinate: 0, color: [255, 0, 0]},
-        Vec3D {x_koordinate: 512, y_koordinate: 384, z_koordinate: 0, color: [0, 0, 255]},
-        Vec3D {x_koordinate: 256, y_koordinate: 128, z_koordinate: 0, color: [0, 255, 0]},
-    ], true);
-
-    let display_buffer = frame.to_display_buffer();
-
-    if let Ok(mut window) = Window::new("new", frame.width, frame.height, WindowOptions::default()) {
-        while window.is_open() {
-            window.update_with_buffer(&display_buffer, frame.width, frame.height).unwrap();
-        }
-    }
+    frame.display("Triangle".to_string());
 }
 
 fn _moving_pixel() {
