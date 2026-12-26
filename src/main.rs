@@ -819,11 +819,15 @@ fn fire() {
         ..WindowOptions::default()
     };
 
+    let mut state: u32 = 12345;
+
     if let Ok(mut window) = Window::new("doom_fire", frame.width, frame.height, options) {
         window.set_target_fps(30);
         while window.is_open() {
             for i in 0..start {
-                intensity_buffer[i] = intensity_buffer[i + frame.width].saturating_sub(4);
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                let decay = ((state >> 24) % 9) as u8;
+                intensity_buffer[i] = intensity_buffer[i + frame.width].saturating_sub(decay);
             }
 
             for (rgb, &intensity) in frame.grid.chunks_exact_mut(3).zip(&intensity_buffer) {
