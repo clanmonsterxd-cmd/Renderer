@@ -168,10 +168,16 @@ impl Framebuffer {
         display_grid
     }
 
-    fn display(&mut self, name: String) {
-        if let Ok(mut window) = Window::new(&name, self.width, self.height, WindowOptions::default()) {
+    fn display(&self, name: String, scale: minifb::Scale ) {
+        let options = WindowOptions { 
+            scale: scale, 
+            ..WindowOptions::default() 
+        };
+
+        if let Ok(mut window) = Window::new(&name, self.width, self.height, options) {
+            let buffer = &self.to_display_buffer();
             while window.is_open() {
-                window.update_with_buffer(&self.to_display_buffer(), self.width, self.height).unwrap();
+                window.update_with_buffer(buffer, self.width, self.height).unwrap();
             }
         }
     }
@@ -600,7 +606,7 @@ fn side(a: Vec3D<i32>, b: Vec3D<i32>, point: Vec3D<i32>) -> f32 {
 }
 //==========================HELPER==========================
 
-fn _christmas_tree() {
+fn christmas_tree() {
     let mut frame = Framebuffer::new(250, 250);
 
     let base1 = Vec3D{
@@ -734,7 +740,7 @@ fn _christmas_tree() {
     frame.save_to_bmp("christmas_tree".to_string()).unwrap();
 }
 
-fn _triangle() {
+fn triangle() {
     let width = 1024;
     let height = 512;
     let mut frame = Framebuffer::new(width, height);
@@ -766,10 +772,11 @@ fn _triangle() {
         corner3,
     ], true);
 
-    frame.display("Triangle".to_string());
+    //frame.save_to_bmp("triangle".to_string()).unwrap();
+    frame.display("Triangle".to_string(), minifb::Scale::X1);
 }
 
-fn _moving_pixel() {
+fn moving_pixel() {
     let mut frame = Framebuffer::new(128, 128);
 
     let mut start = Vec3D {
@@ -779,7 +786,12 @@ fn _moving_pixel() {
         color: [255, 180, 0],
     };
 
-    if let Ok(mut window) = Window::new("new", frame.width, frame.height, WindowOptions::default()) {
+    let options = WindowOptions {
+        scale: minifb::Scale::X4, 
+        ..WindowOptions::default()
+    };
+
+    if let Ok(mut window) = Window::new("moving_point", frame.width, frame.height, options) {
         window.set_target_fps(30);
         while window.is_open() {
             frame.set_big_pixel(start, 3);
@@ -791,6 +803,33 @@ fn _moving_pixel() {
             if start.y_koordinate < 0 {
                 start.y_koordinate = 127;
             }
+        }
+    }
+}
+
+fn fire() {
+    let mut frame = Framebuffer::new(128, 128);
+    let mut intensity_buffer = vec![0u8; frame.width * frame.height];
+    
+    let start = (frame.height - 1) * frame.width;
+    intensity_buffer[start..].fill(255);
+
+    let options = WindowOptions {
+        scale: minifb::Scale::X4, 
+        ..WindowOptions::default()
+    };
+
+    if let Ok(mut window) = Window::new("doom_fire", frame.width, frame.height, options) {
+        window.set_target_fps(30);
+        while window.is_open() {
+            for i in 0..start {
+                intensity_buffer[i] = intensity_buffer[i + frame.width].saturating_sub(4);
+            }
+
+            for (rgb, &intensity) in frame.grid.chunks_exact_mut(3).zip(&intensity_buffer) {
+                rgb.fill(intensity);
+            }
+            window.update_with_buffer(&frame.to_display_buffer(), frame.width, frame.height).unwrap();
         }
     }
 }
@@ -914,11 +953,14 @@ fn main() {
         true
     );
 
-    frame.save_to_bmp("test_output".to_string()).unwrap();
+    // frame.save_to_bmp("test_output".to_string()).unwrap();
+    // frame.display("test".to_string(), minifb::Scale::X8);
 
-    _christmas_tree();
+    // christmas_tree();
 
-    _triangle();
+    // triangle();
 
-    _moving_pixel();
+    // moving_pixel();
+
+    fire();
 }
