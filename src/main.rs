@@ -1,7 +1,7 @@
 use core::fmt;
-use std::{cmp::{max, min}, fs::File, io::{BufWriter, Write}, ops::{Add, Mul, Sub}, vec};
+use std::{cmp::{max, min}, fs::File, io::{BufRead, BufReader, BufWriter, Write}, ops::{Add, Mul, Sub}, vec};
 
-use minifb::{Key::{B, Enter, G, Left, R, Right}, KeyRepeat::No, Window, WindowOptions};
+use minifb::{Key::{B, Enter, G, Left, R, Right, Up, W}, KeyRepeat::No, Window, WindowOptions};
 
 #[derive(PartialEq)]
 enum CirclePointType {
@@ -604,7 +604,7 @@ fn side(a: Vec3D<i32>, b: Vec3D<i32>, point: Vec3D<i32>) -> f32 {
 
     return deg;
 }
-//==========================HELPER==========================
+//==========================Statisch==========================
 
 fn christmas_tree() {
     let mut frame = Framebuffer::new(250, 250);
@@ -825,7 +825,7 @@ fn fire() {
     let mut state: u32 = 17345;
 
     if let Ok(mut window) = Window::new("doom_fire", frame.width, frame.height, options) {
-        let mut blow_left = true;
+        let mut blow_left = 0;
         let mut color = 0;
         window.set_target_fps(30);
         while window.is_open() {
@@ -834,12 +834,14 @@ fn fire() {
                 intensity_buffer[start..].fill(source);
             }
 
-            if window.is_key_pressed(Left, No) {blow_left = true}
-            if window.is_key_pressed(Right, No) {blow_left = false}
+            if window.is_key_pressed(Left, No) {blow_left = 0}
+            if window.is_key_pressed(Right, No) {blow_left = 1}
+            if window.is_key_pressed(Up, No) {blow_left = 2}
 
             if window.is_key_pressed(R, No) {color = 0}
             if window.is_key_pressed(G, No) {color = 1}
             if window.is_key_pressed(B, No) {color = 2}
+            if window.is_key_pressed(W, No) {color = 3}
 
             for i in 0..start {
                 state = state.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -847,10 +849,12 @@ fn fire() {
                 let x = i % frame.width;
                 let row_start = i - x;
 
-                let target_x = if blow_left {
+                let target_x = if blow_left == 0{
                     (x + frame.width - decay as usize) % frame.width
-                } else {
+                } else if blow_left == 1 {
                     (x + frame.width + decay as usize) % frame.width
+                } else {
+                    (x + frame.width) % frame.width
                 };
 
                 let target = row_start + target_x;
@@ -915,7 +919,115 @@ fn fire() {
             0 => rgb,
             1 => [rgb[1], rgb[0], rgb[2]],
             2 => [rgb[2], rgb[1], rgb[0]],
+            3 => { let gray = (intensity as u16 * 255 / 36) as u8;
+                [gray; 3]
+            }
             _ => rgb,
+        }
+    }
+}
+
+fn world_map() {
+    let mut frame = Framebuffer::new(3600, 1800);   //_15: 1440*720 ; _6: 3600*1800
+    let mut elevation_buffer = load_elevation();
+    for row in elevation_buffer.chunks_exact_mut(frame.width) {
+        row.rotate_left(frame.width / 2);
+    }
+    let elevations = elevation_buffer.chunks_exact(frame.width).rev().flatten();
+
+    for (rgb, &elevation) in frame.grid.chunks_exact_mut(3).zip(elevations) {
+        let color = get_color(elevation);
+
+        rgb.copy_from_slice(&color);
+    }
+
+    frame.save_to_bmp("world_map".to_string()).unwrap();
+
+    fn load_elevation() -> Vec<i16>{
+        let bufreader = BufReader::new(File::open("world_elevation_6.csv").unwrap());
+        let mut elevation_buffer: Vec<i16> = Vec::with_capacity(3600 * 1800);   //_15: 1440*720 ; _6: 3600*1800
+
+        for line in bufreader.lines().skip(2) {
+            let elevation = (
+                line.unwrap()
+                .split(',').
+                nth(2)
+                .unwrap()
+                .parse::<f32>().unwrap()
+            ).round() as i16;
+            elevation_buffer.push(elevation);
+        }
+
+        elevation_buffer
+    }
+
+    fn get_color(height: i16) -> [u8; 3] {
+        fn interpolate(
+            height: i16,
+            min: i16,
+            max: i16,
+            start: [u8; 3],
+            end: [u8; 3],
+        ) -> [u8; 3] {
+            let t = (height as f32 - min as f32)
+                / (max as f32 - min as f32);
+
+            (Rgb(start) * (1.0 - t) + Rgb(end) * t).to_u8()
+        }
+
+        match height {
+            ..=-11001 => [7, 20, 49],
+
+            //================ OCEAN ================
+
+            -11000..=-6000 => interpolate(
+                height, -11000, -6000,
+                [7, 20, 49], [16, 46, 87]
+            ),
+
+            -5999..=-3000 => interpolate(
+                height, -6000, -3000,
+                [16, 46, 87], [33, 102, 156]
+            ),
+
+            -2999..=-500 => interpolate(
+                height, -3000, -500,
+                [33, 102, 156], [83, 158, 200]
+            ),
+
+            -499..=-1 => interpolate(
+                height, -500, -1,
+                [83, 158, 200], [160, 212, 230]
+            ),
+
+            //================ LAND ================
+
+            0..=500 => interpolate(
+                height, 0, 500,
+                [56, 117, 55], [141, 168, 91]
+            ),
+
+            501..=1500 => interpolate(
+                height, 500, 1500,
+                [141, 168, 91], [198, 177, 122]
+            ),
+
+            1501..=3000 => interpolate(
+                height, 1500, 3000,
+                [198, 177, 122], [152, 112, 80]
+            ),
+
+            3001..=4500 => interpolate(
+                height, 3000, 4500,
+                [152, 112, 80], [175, 165, 156]
+            ),
+
+            4501..=7000 => interpolate(
+                height, 4500, 7000,
+                [175, 165, 156], [255, 255, 255]
+            ),
+
+            7001.. => [255, 255, 255],
         }
     }
 }
@@ -1039,7 +1151,7 @@ fn main() {
         true
     );
 
-    // frame.save_to_bmp("test_output".to_string()).unwrap();
+    frame.save_to_bmp("test_output".to_string()).unwrap();
     // frame.display("test".to_string(), minifb::Scale::X8);
 
     // christmas_tree();
@@ -1048,5 +1160,7 @@ fn main() {
 
     // moving_pixel();
 
-    fire();
+    // fire();
+
+    // world_map();
 }
