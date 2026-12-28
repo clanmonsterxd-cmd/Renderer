@@ -1160,7 +1160,7 @@ fn main() {
 
     // moving_pixel();
 
-    // fire();
+    fire();
 
     // world_map();
 }
